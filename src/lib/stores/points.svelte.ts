@@ -41,6 +41,9 @@ class PointsStore {
 
 	capturing = $derived(this.status === 'acquiring');
 
+	/** Lo asigna el store de avisos: se llama tras cargar y tras cada cambio guardado */
+	alCambiar: ((borrado?: string) => void) | null = null;
+
 	#sink: PointSink = new ConsoleSink();
 	#channel: BroadcastChannel | null = null;
 
@@ -61,7 +64,9 @@ class PointsStore {
 				const marked: MarkedPoint = {
 					...result,
 					id: crypto.randomUUID(),
-					label: this.#nextLabel()
+					label: this.#nextLabel(),
+					avisar: true,
+					mensaje: ''
 				};
 				this.points.push(marked); // optimista: visible al instante
 				void this.#afterWrite(addPoint(marked));
@@ -97,6 +102,7 @@ class PointsStore {
 			// arranque degradado: mejor lista vacía que pantalla en blanco eterna
 		} finally {
 			this.ready = true;
+			this.alCambiar?.();
 		}
 	}
 
@@ -163,11 +169,13 @@ class PointsStore {
 
 	/** Tras cada escritura: registrar éxito/fallo, reconciliar la UI con la base
 	 *  (por si un reload de otro contexto pisó la mutación optimista) y avisar */
-	async #afterWrite(write: Promise<boolean>): Promise<void> {
+	async #afterWrite(write: Promise<boolean>, borrado?: string): Promise<void> {
 		const ok = await write;
 		this.persistFailed = !ok;
 		await this.#reload();
-		if (ok) this.#channel?.postMessage('cambio');
+		if (!ok) return;
+		this.#channel?.postMessage('cambio');
+		this.alCambiar?.(borrado);
 	}
 
 	mark(): void {
@@ -187,13 +195,20 @@ class PointsStore {
 
 	remove(id: string): void {
 		this.points = this.points.filter((p) => p.id !== id); // optimista
-		void this.#afterWrite(deletePointWithPhotos(id));
+		void this.#afterWrite(deletePointWithPhotos(id), id);
 	}
 
 	rename(id: string, label: string): void {
 		const point = this.points.find((p) => p.id === id);
 		if (!point) return;
 		point.label = label.trim() || point.label;
+		void this.#afterWrite(updatePoint({ ...point }));
+	}
+
+	setAviso(id: string, cambios: Partial<Pick<MarkedPoint, 'avisar' | 'mensaje'>>): void {
+		const point = this.points.find((p) => p.id === id);
+		if (!point) return;
+		Object.assign(point, cambios);
 		void this.#afterWrite(updatePoint({ ...point }));
 	}
 

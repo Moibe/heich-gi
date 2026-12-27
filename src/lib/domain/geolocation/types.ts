@@ -14,6 +14,10 @@ export interface GeoPoint {
 export interface MarkedPoint extends GeoPoint {
 	id: string;
 	label: string;
+	/** avisar al regresar, aunque la app esté cerrada */
+	avisar: boolean;
+	/** texto propio del aviso; vacío = "Ya habías estado aquí…" */
+	mensaje: string;
 }
 
 export type TrackingStatus = 'idle' | 'acquiring' | 'tracking' | 'permission-denied' | 'unavailable';

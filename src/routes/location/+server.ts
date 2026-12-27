@@ -3,12 +3,12 @@ import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { fixes } from '$lib/server/db/schema';
 import { requireBasicAuth } from '$lib/server/basic-auth';
+import { alCruzar, alListarRegiones, alMoverse, comandosPara } from '$lib/server/encuentros';
 
 /**
  * Receptor de OwnTracks en modo HTTP. La app manda cada fix como POST JSON
- * (_type: "location") con Basic auth, y espera de vuelta un array JSON
- * (nuestro caso: siempre vacío — el array es para features sociales de
- * OwnTracks que no usamos).
+ * (_type: "location") con Basic auth, y espera de vuelta un array JSON. Ahí van
+ * los comandos que le dicen qué puntos vigilar (ver $lib/server/encuentros).
  */
 
 function num(v: unknown): number | null {
@@ -30,6 +30,17 @@ function deviceOf(payload: Record<string, unknown>): string {
 	return 'desconocido';
 }
 
+/** Los avisos son un extra: si fallan, el fix ya quedó guardado y OwnTracks debe
+ *  recibir su 200, o se quedaría reintentando el mismo mensaje */
+function sinTronar<T>(fn: () => T): T | undefined {
+	try {
+		return fn();
+	} catch (err) {
+		console.error('[encuentros]', err);
+		return undefined;
+	}
+}
+
 export const POST: RequestHandler = async ({ request }) => {
 	const denied = requireBasicAuth(request);
 	if (denied) return denied;
@@ -41,8 +52,19 @@ export const POST: RequestHandler = async ({ request }) => {
 		return new Response('JSON inválido', { status: 400 });
 	}
 
-	// OwnTracks también manda _type status/waypoint/transition/etc.: se aceptan
-	// y se ignoran (un 4xx la dejaría reintentando ese mensaje para siempre)
+	if (payload?._type === 'transition') {
+		// tst es de la posición, que puede ser vieja; created_at (si viene) es del cruce
+		const momento = int(payload.created_at) ?? int(payload.tst) ?? Math.floor(Date.now() / 1000);
+		sinTronar(() => alCruzar(payload.rid, payload.event, momento));
+		return json([]);
+	}
+	if (payload?._type === 'waypoints') {
+		sinTronar(() => alListarRegiones(payload.waypoints));
+		return json([]);
+	}
+
+	// OwnTracks también manda _type status/waypoint/etc.: se aceptan y se
+	// ignoran (un 4xx la dejaría reintentando ese mensaje para siempre)
 	if (payload?._type !== 'location') return json([]);
 
 	const lat = num(payload.lat);
@@ -52,6 +74,7 @@ export const POST: RequestHandler = async ({ request }) => {
 		return json([]);
 	}
 
+	const tst = int(payload.tst) ?? Math.floor(Date.now() / 1000);
 	db.insert(fixes)
 		.values({
 			device: deviceOf(payload),
@@ -61,7 +84,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			altitude: num(payload.alt),
 			velocity: num(payload.vel),
 			battery: int(payload.batt),
-			tst: int(payload.tst) ?? Math.floor(Date.now() / 1000),
+			tst,
 			receivedAt: Date.now(),
 			raw: JSON.stringify(payload)
 		})
@@ -69,5 +92,10 @@ export const POST: RequestHandler = async ({ request }) => {
 		.onConflictDoNothing()
 		.run();
 
-	return json([]);
+	return json(
+		sinTronar(() => {
+			alMoverse(lat, lon, num(payload.acc), tst);
+			return comandosPara(lat, lon);
+		}) ?? []
+	);
 };

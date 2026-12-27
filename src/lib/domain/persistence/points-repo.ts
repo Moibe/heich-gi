@@ -33,7 +33,10 @@ function sanitize(raw: unknown, seenIds: Set<string>): MarkedPoint | null {
 		heading: typeof p.heading === 'number' ? p.heading : null,
 		timestamp: p.timestamp as number,
 		id,
-		label: typeof p.label === 'string' && p.label.trim() ? p.label : 'Punto'
+		label: typeof p.label === 'string' && p.label.trim() ? p.label : 'Punto',
+		// los puntos anteriores a los avisos no traen estos campos
+		avisar: p.avisar !== false,
+		mensaje: typeof p.mensaje === 'string' ? p.mensaje : ''
 	};
 }
 

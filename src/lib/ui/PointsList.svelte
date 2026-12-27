@@ -46,6 +46,29 @@
 						<span class="chip" class:good={isPrecise(p)}>{formatAccuracy(p.accuracy)}</span>
 						<span class="time">{formatTime(p.timestamp)}</span>
 					</div>
+					<div class="aviso">
+						<button
+							class="campana"
+							class:off={!p.avisar}
+							aria-pressed={p.avisar}
+							title={p.avisar ? 'Te avisa al regresar — toca para apagarlo' : 'No avisa — toca para encenderlo'}
+							onclick={() => points.setAviso(p.id, { avisar: !p.avisar })}
+						>
+							{p.avisar ? '🔔' : '🔕'}
+						</button>
+						{#if p.avisar}
+							<input
+								class="mensaje"
+								value={p.mensaje}
+								maxlength="240"
+								placeholder="Qué decirte al regresar (opcional)"
+								aria-label="Texto del aviso de {p.label}"
+								onchange={(e) => points.setAviso(p.id, { mensaje: e.currentTarget.value.trim() })}
+							/>
+						{:else}
+							<span class="sin-aviso">Sin aviso al regresar</span>
+						{/if}
+					</div>
 					<div class="fotos">
 						{#each points.photos[p.id] ?? [] as f (f.id)}
 							<button class="thumb" onclick={() => (viewing = f)} title="Ver foto">
@@ -181,6 +204,51 @@
 		font-size: 0.75rem;
 		color: var(--text-dim);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.aviso {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.55rem;
+	}
+
+	.campana {
+		background: none;
+		border: none;
+		padding: 0.15rem;
+		font-size: 1.05rem;
+		cursor: pointer;
+	}
+
+	.campana.off {
+		opacity: 0.6;
+	}
+
+	.mensaje {
+		flex: 1;
+		min-width: 0;
+		padding: 0.4rem 0.6rem;
+		border-radius: 8px;
+		border: 1px solid var(--glass-border);
+		background: rgba(255, 255, 255, 0.04);
+		color: var(--text);
+		/* 16px o más: con menos, iOS hace zoom al enfocar el campo */
+		font-size: 1rem;
+	}
+
+	.mensaje::placeholder {
+		font-size: 0.85rem;
+		color: var(--text-dim);
+	}
+
+	.mensaje:focus {
+		outline: 1px solid var(--accent);
+	}
+
+	.sin-aviso {
+		font-size: 0.85rem;
+		color: var(--text-dim);
 	}
 
 	.fotos {

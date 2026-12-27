@@ -43,10 +43,6 @@ export function abrirSesion(cookies: Cookies, secure: boolean): void {
 	});
 }
 
-export function cerrarSesion(cookies: Cookies): void {
-	cookies.delete(COOKIE, { path: '/' });
-}
-
 export function claveCorrecta(intento: string): boolean {
 	const pass = env.OWNTRACKS_PASS;
 	if (!pass) return false;

@@ -14,6 +14,19 @@ Puntos y fotos viven en **IndexedDB** (vía Dexie): asíncrona (no bloquea la UI
 
 Las PWAs no pueden geolocalizar en background, así que el tracking continuo real lo hace la app nativa [OwnTracks](https://owntracks.org) (modo HTTP) apuntada a `POST /location` con HTTP Basic auth. Los fixes se guardan en SQLite en el droplet (Drizzle + better-sqlite3, tabla `fixes`, dedupe por `(device, tst)` porque OwnTracks re-envía su cola offline). Historial: `GET /location/history?limit=&since=&device=` con las mismas credenciales. Sin `OWNTRACKS_USER`/`OWNTRACKS_PASS` en el entorno el receptor responde 503 — nunca opera abierto. Los mensajes de OwnTracks que no son `_type: location` (status, waypoint…) se aceptan y se ignoran para no atorar su cola con reintentos.
 
+## Acceso
+
+`/historial` y todo `/api/*` exigen sesión (`src/hooks.server.ts`). Se entra en `/entrar` con la misma contraseña del receptor (`OWNTRACKS_PASS`); al rotarla se cierran todas las sesiones. Marcar puntos y el tracking en vivo no la necesitan: viven en el teléfono.
+
+## Avisos al regresar (con la app cerrada)
+
+1. La PWA sube los puntos marcados a `POST /api/puntos` (IndexedDB sigue siendo la fuente).
+2. En la respuesta a cada fix, el server le manda a OwnTracks los 18 puntos con aviso más cercanos como regiones de 100 m (`setWaypoints`). iOS vigila 20 por app como máximo.
+3. iOS detecta la entrada y OwnTracks manda una `transition`; `src/lib/server/encuentros.ts` decide si toca avisar (no repite en 30 min, ignora puntos recién marcados y eventos atrasados, junta puntos vecinos).
+4. La notificación sale por Web Push (`src/lib/server/push.ts`) y la pinta `src/service-worker.ts`. Las llaves VAPID se generan solas y viven en la base (`ajustes`).
+
+Requisitos en el iPhone: heich-gi instalada en la pantalla de inicio; en OwnTracks, modo distinto de Quiet y, en ⓘ → Settings → Remote Control, `cmd` y `remoteConfiguration` encendidos.
+
 ## Desarrollo
 
 ```sh
@@ -51,6 +64,4 @@ Push a `main` → GitHub Action → droplet (pm2 `heich-gi`, puerto 3300, nginx 
 ## Pendientes
 
 - Splash screens iOS (`apple-touch-startup-image`, generar con `npx pwa-asset-generator`).
-- Service worker (offline) — fase 2.
-- Puntos marcados de la PWA al server detrás de `PointSink` (el backend ya existe: los endpoints de SvelteKit + SQLite del receptor).
-- Cruzar los reencuentros con el historial OwnTracks (hoy solo usan los puntos marcados en el dispositivo).
+- Modo offline en el service worker (hoy solo maneja notificaciones).
