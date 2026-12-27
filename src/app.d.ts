@@ -3,7 +3,10 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			/** true si el navegador trae la sesión del dueño */
+			sesion: boolean;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}
